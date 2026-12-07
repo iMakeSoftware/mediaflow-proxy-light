@@ -16,8 +16,6 @@ mod models;
 mod proxy;
 mod utils;
 
-use std::path::PathBuf;
-
 enum BindTarget {
     Tcp(String),
     Unix(PathBuf),
