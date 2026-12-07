@@ -2,6 +2,7 @@ use actix_cors::Cors;
 use actix_web::middleware::Logger;
 use actix_web::{App, HttpServer, web};
 use socket2::{Domain, Protocol, Socket, Type};
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::net::lookup_host;
 use tracing_subscriber::{fmt::format::FmtSpan, layer::SubscriberExt, util::SubscriberInitExt};
@@ -14,6 +15,22 @@ mod metrics;
 mod models;
 mod proxy;
 mod utils;
+
+use std::path::PathBuf;
+
+enum BindTarget {
+    Tcp(String),
+    Unix(PathBuf),
+}
+
+impl std::fmt::Display for BindTarget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            BindTarget::Tcp(addr) => write!(f, "{addr}"),
+            BindTarget::Unix(path) => write!(f, "unix:{}", path.display()),
+        }
+    }
+}
 
 #[cfg(feature = "hls")]
 mod hls;
@@ -147,34 +164,43 @@ async fn main() -> std::io::Result<()> {
         std::time::Duration::from_secs(config.epg.cache_ttl.max(1)),
     )));
 
-    // Build bind addresses once. IPv6 literals need brackets before the port is
-    // appended (`[::]:8080`); IPv4 literals don't. Reused by the bind loop below
-    // so the startup log can never drift from what we actually bind.
+    // Build bind targets once. Unix paths use `unix:/path` or start with `/`,
+    // `./`, or `../`. IPv6 literals need brackets before the port is appended
+    // (`[::]:8080`); IPv4 literals don't. Reused by the bind loop below so the
+    // startup log can never drift from what we actually bind.
     let port = config.server.port;
-    let bind_addrs: Vec<String> = config
+    let bind_targets: Vec<BindTarget> = config
         .server
         .host
         .iter()
         .map(|host| {
-            if host.contains(':') && !host.starts_with('[') {
-                format!("[{host}]:{port}")
+            if let Some(path) = host.strip_prefix("unix:") {
+                BindTarget::Unix(PathBuf::from(path))
+            } else if host.starts_with('/') || host.starts_with("./") || host.starts_with("../") {
+                BindTarget::Unix(PathBuf::from(host))
+            } else if host.contains(':') && !host.starts_with('[') {
+                BindTarget::Tcp(format!("[{host}]:{port}"))
             } else {
-                format!("{host}:{port}")
+                BindTarget::Tcp(format!("{host}:{port}"))
             }
         })
         .collect();
 
-    tracing::info!("Starting MediaFlow Proxy Light on {}", bind_addrs.join(","));
+    let display_addrs: Vec<String> = bind_targets.iter().map(ToString::to_string).collect();
+    tracing::info!(
+        "Starting MediaFlow Proxy Light on {}",
+        display_addrs.join(",")
+    );
 
     let mut http_server = HttpServer::new(move || {
         let config = Arc::clone(&server_config);
         let cors = Cors::permissive();
         let metrics = app_metrics.clone();
 
-        // IMPORTANT: Specific /proxy/* sub-scopes MUST be registered before the
+        // IMPORTANT: Specific /proxy/ sub-scopes MUST be registered before the
         // generic /proxy scope.  Actix-web matches services in registration order
         // using prefix matching, so a generic /proxy scope registered first would
-        // swallow all /proxy/hls/*, /proxy/mpd/*, /proxy/telegram/* requests and
+        // swallow all /proxy/hls/, /proxy/mpd/, /proxy/telegram/ requests and
         // return 404 without reaching the more specific scopes.
 
         #[cfg(feature = "acestream")]
@@ -208,7 +234,7 @@ async fn main() -> std::io::Result<()> {
         }
 
         app = app
-            // Root-level URL generation (Python-compatible paths)
+            // Root-level URL generation
             .route("/generate_url", web::post().to(handler::generate_url))
             .route("/generate_urls", web::post().to(handler::generate_urls))
             .route(
@@ -311,7 +337,7 @@ async fn main() -> std::io::Result<()> {
             );
         }
 
-        // ── /proxy/* sub-scopes ─────────────────────────────────────────────────
+        // ── /proxy/ sub-scopes ─────────────────────────────────────────────────
         // These MUST all be registered before the Xtream root-level catch-all
         // routes (/{username}/{password}/{stream_id}) because actix-web matches
         // in registration order and the 3-segment catch-all would otherwise
@@ -640,40 +666,69 @@ async fn main() -> std::io::Result<()> {
     })
     .workers(config.server.workers);
     // Resolve and bind
-    for addr_str in &bind_addrs {
-        // Async DNS resolution
-        let resolved_addrs: Vec<std::net::SocketAddr> = lookup_host(addr_str)
-            .await
-            .map_err(|e| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    format!("Invalid host or port '{}': {}", addr_str, e),
-                )
-            })?
-            .collect();
+    for target in &bind_targets {
+        match target {
+            BindTarget::Tcp(addr_str) => {
+                // Async DNS resolution
+                let resolved_addrs: Vec<std::net::SocketAddr> = lookup_host(addr_str)
+                    .await
+                    .map_err(|e| {
+                        std::io::Error::new(
+                            std::io::ErrorKind::InvalidInput,
+                            format!("Invalid host or port '{}': {}", addr_str, e),
+                        )
+                    })?
+                    .collect();
 
-        if resolved_addrs.is_empty() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!("No addresses resolved for '{}'", addr_str),
-            ));
-        }
-        // Bind to all resolved addresses
-        for socket_addr in resolved_addrs {
-            let domain = if socket_addr.is_ipv6() {
-                Domain::IPV6
-            } else {
-                Domain::IPV4
-            };
-            let socket = Socket::new(domain, Type::STREAM, Some(Protocol::TCP))?;
-            socket.set_reuse_address(true)?;
-            if socket_addr.is_ipv6() {
-                socket.set_only_v6(true)?;
+                for socket_addr in resolved_addrs {
+                    let domain = socket2::Domain::for_address(socket_addr);
+                    let socket = socket2::Socket::new(domain, socket2::Type::STREAM, None)?;
+                    socket.set_reuse_address(true)?;
+                    socket.set_nonblocking(true)?;
+                    socket.bind(&socket_addr.into())?;
+                    socket.listen(1024)?;
+                    let listener: std::net::TcpListener = socket.into();
+                    http_server = http_server.listen(listener)?;
+                }
             }
-            socket.bind(&socket_addr.into())?;
-            socket.listen(1024)?;
-            let listener: std::net::TcpListener = socket.into();
-            http_server = http_server.listen(listener)?;
+            #[cfg(unix)]
+            BindTarget::Unix(path) => {
+                use std::os::unix::fs::FileTypeExt;
+
+                // Remove stale socket only if it exists and is actually a socket
+                match std::fs::symlink_metadata(path) {
+                    Ok(meta) if meta.file_type().is_socket() => {
+                        std::fs::remove_file(path)?;
+                    }
+                    Ok(_) => {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::AlreadyExists,
+                            format!("Path '{}' exists and is not a Unix socket", path.display()),
+                        ));
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(e),
+                }
+
+                let socket =
+                    socket2::Socket::new(socket2::Domain::UNIX, socket2::Type::STREAM, None)?;
+                socket.set_nonblocking(true)?;
+                let addr = socket2::SockAddr::unix(path)?;
+                socket.bind(&addr)?;
+                socket.listen(1024)?;
+                let listener: std::os::unix::net::UnixListener = socket.into();
+                http_server = http_server.listen_uds(listener)?;
+            }
+            #[cfg(not(unix))]
+            BindTarget::Unix(path) => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Unsupported,
+                    format!(
+                        "Unix sockets are not supported on this OS: {}",
+                        path.display()
+                    ),
+                ));
+            }
         }
     }
     http_server.run().await
