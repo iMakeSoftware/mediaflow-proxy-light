@@ -1,7 +1,6 @@
 use actix_cors::Cors;
 use actix_web::middleware::Logger;
 use actix_web::{App, HttpServer, web};
-use socket2::{Domain, Protocol, Socket, Type};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::net::lookup_host;
@@ -708,13 +707,8 @@ async fn main() -> std::io::Result<()> {
                     Err(e) => return Err(e),
                 }
 
-                let socket =
-                    socket2::Socket::new(socket2::Domain::UNIX, socket2::Type::STREAM, None)?;
-                socket.set_nonblocking(true)?;
-                let addr = socket2::SockAddr::unix(path)?;
-                socket.bind(&addr)?;
-                socket.listen(1024)?;
-                let listener: std::os::unix::net::UnixListener = socket.into();
+                let listener = std::os::unix::net::UnixListener::bind(path)?;
+                listener.set_nonblocking(true)?;
                 http_server = http_server.listen_uds(listener)?;
             }
             #[cfg(not(unix))]
