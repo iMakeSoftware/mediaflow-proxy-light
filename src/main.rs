@@ -677,11 +677,28 @@ async fn main() -> std::io::Result<()> {
                     })?
                     .collect();
 
+                if resolved_addrs.is_empty() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        format!("No addresses resolved for '{}'", addr_str),
+                    ));
+                }
+                // Bind to all resolved addresses
                 for socket_addr in resolved_addrs {
-                    let domain = socket2::Domain::for_address(socket_addr);
-                    let socket = socket2::Socket::new(domain, socket2::Type::STREAM, None)?;
+                    let domain = if socket_addr.is_ipv6() {
+                        socket2::Domain::IPV6
+                    } else {
+                        socket2::Domain::IPV4
+                    };
+                    let socket = socket2::Socket::new(
+                        domain,
+                        socket2::Type::STREAM,
+                        Some(socket2::Protocol::TCP),
+                    )?;
                     socket.set_reuse_address(true)?;
-                    socket.set_nonblocking(true)?;
+                    if socket_addr.is_ipv6() {
+                        socket.set_only_v6(true)?;
+                    }
                     socket.bind(&socket_addr.into())?;
                     socket.listen(1024)?;
                     let listener: std::net::TcpListener = socket.into();
