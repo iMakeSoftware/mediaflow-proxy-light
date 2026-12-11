@@ -21,7 +21,7 @@ jobs:
   # ---------------------------------------------------------------------------
   build-aarch64-binary:
     name: Build aarch64 Linux Binary
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@v7
         with:
@@ -67,7 +67,7 @@ jobs:
           prefix-key: "linux-arm64-minimal"
 
       - name: Build
-        run: cargo build --release --target aarch64-unknown-linux-gnu --no-default-features --features "web-ui,base64-url,tls-rustls"
+        run: cargo build --release --target aarch64-unknown-linux-gnu --no-default-features --features "web-ui,base64-url,tls-rustls-native"
       - name: Create Release and Upload Binary
         uses: svenstaro/upload-release-action@v2
         with:
