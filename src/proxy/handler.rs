@@ -118,6 +118,25 @@ async fn handle_proxy_request(
         }
     }
 
+    // Override missing or generic Content-Type on /proxy/stream/<filename> using extension
+    if req.path().contains("/proxy/stream/") {
+        let is_generic = upstream_headers
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .map(|ct| {
+                let mime = ct.split(';').next().unwrap_or("").trim();
+                mime.is_empty()
+                    || mime.eq_ignore_ascii_case("application/octet-stream")
+                    || mime.eq_ignore_ascii_case("binary/octet-stream")
+                    || mime.eq_ignore_ascii_case("text/plain")
+            })
+            .unwrap_or(true);
+
+        if is_generic && let Some(mime) = mime_guess::from_path(req.path()).first_raw() {
+            response.insert_header(("content-type", mime));
+        }
+    }
+
     // Get content length from headers
     let content_length = upstream_headers
         .get("content-length")
