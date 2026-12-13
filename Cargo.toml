@@ -24,7 +24,7 @@ os_info = { path = "crates/os_info_stub" }
 [features]
 # The default TLS backend is `tls-rustls` (pure-Rust).  We can't use
 # `tls-native` by default because:
-#   * `extractors` pulls in `rquest` → `boring-sys2` which statically
+#   * `extractors` pulls in `wreq` → `btls` which statically
 #     links BoringSSL and exports SSL_* / BIO_* / ERR_* symbols.
 #   * `tls-native` pulls in `openssl-sys` which also needs those symbol
 #     names — resolving to BoringSSL's versions at link time, which lack
@@ -33,11 +33,11 @@ os_info = { path = "crates/os_info_stub" }
 #
 # `tls-native` is still available as an opt-in (macOS works; Linux needs
 # `--no-default-features` and disabling `extractors`).  It avoids rustls
-# JA3/JA4 fingerprint blocks on a few Akamai-protected CDNs, but rquest
+# JA3/JA4 fingerprint blocks on a few Akamai-protected CDNs, but wreq
 # already handles the known fingerprint-sensitive hosts in our extractor
 # list, so rustls is the safe default for the rest of the proxy traffic.
 #
-# Exactly one of the two TLS backends must be enabled.
+# Exactly one of the three TLS backends must be enabled.
 default = [
     "hls", "mpd", "drm", "xtream", "extractors", "web-ui",
     "base64-url", "telegram", "acestream",
@@ -123,9 +123,9 @@ async-trait = "0.1"
 # with BoringSSL on Android, so mobile builds use `tls-rustls`.
 reqwest = { version = "0.12.28", default-features = false, features = ["stream", "json", "socks", "gzip", "deflate"] }
 # Browser TLS/JA3 impersonation — used by extractors that hit Cloudflare-protected
-# hosts (e.g. DoodStream → playmogo.com). rquest is a reqwest fork with Chrome
+# hosts (e.g. DoodStream → playmogo.com). wreq is a reqwest fork with Chrome
 # fingerprint spoofing, equivalent to Python's curl_cffi with impersonate="chrome".
-wreq = { version = "0.16", default-features = false, features = ["cookies", "gzip", "brotli", "zstd", "deflate", "json", "socks", "webpki-roots", "tokio-rt", "query", "form", "multipart", "charset", "stream", "ws", "hickory-dns", "system-proxy", "tracing", "parking_lot"], optional = true }
+wreq = { version = "0.16", default-features = false, features = ["cookies", "gzip", "brotli", "zstd", "deflate", "json", "socks", "webpki-roots", "tokio-rt", "query", "form", "multipart", "charset", "stream", "system-proxy", "tracing", "parking_lot"], optional = true }
 
 # Crypto — AES-CBC for proxy-URL encryption, AES-CTR for CENC DRM, AES-GCM for F16Px
 aes = "0.8"
