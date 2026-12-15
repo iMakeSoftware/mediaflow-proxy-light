@@ -119,8 +119,8 @@ async fn handle_proxy_request(
     }
 
     // Override missing or generic Content-Type on /proxy/stream/<filename> using extension
-    if req.path().contains("/proxy/stream/") {
-        let is_generic = upstream_headers
+    if let Some((_, rest)) = req.path().split_once("/proxy/stream/") {
+        let is_default_ct = upstream_headers
             .get("content-type")
             .and_then(|v| v.to_str().ok())
             .map(|ct| {
@@ -132,8 +132,11 @@ async fn handle_proxy_request(
             })
             .unwrap_or(true);
 
-        if is_generic && let Some(mime) = mime_guess::from_path(req.path()).first_raw() {
-            response.insert_header(("content-type", mime));
+        if is_default_ct {
+            let filename = rest.split_once(&['%', ';']).map_or(rest, |(f, _)| f);
+            if let Some(mime) = mime_guess::from_path(filename).first_raw() {
+                response.insert_header(("content-type", mime));
+            }
         }
     }
 
