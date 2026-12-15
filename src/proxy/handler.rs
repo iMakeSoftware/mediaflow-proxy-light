@@ -133,7 +133,7 @@ async fn handle_proxy_request(
             .unwrap_or(true);
 
         if is_default_ct {
-            let filename = rest.split_once(&['%', ';']).map_or(rest, |(f, _)| f);
+            let filename = rest.split_once(['%', ';']).map_or(rest, |(f, _)| f);
             if let Some(mime) = mime_guess::from_path(filename).first_raw() {
                 response.insert_header(("content-type", mime));
             }
