@@ -31,28 +31,28 @@ jobs:
       - name: Determine Release Tag
         id: tag
         run: |
-          # If a manual override was provided in the UI, use it
-          if [ -n "${{ github.event.inputs.tag }}" ]; then
-            NEW_TAG="${{ github.event.inputs.tag }}"
-          else
-            git fetch --tags
-            # Get the highest semantic version tag
-            LATEST_TAG=$(git tag -l "v*" | sort -V | tail -n 1)
+          set -l new_tag ""
 
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+              NEW_TAG="${{ github.event.inputs.tag }}"
+          else
+            git fetch --tags --force
+            TAGS=$(git tag -l "v*")
+            LATEST_TAG=$(printf '%s\n' "$TAGS" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
             if [ -z "$LATEST_TAG" ]; then
               NEW_TAG="v0.1.0"
             else
               # Strip the 'v' prefix and split into major.minor.patch
               VERSION=${LATEST_TAG#v}
+              VERSION=${VERSION%%-*}
               IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
-
-              # Increment the patch version by 1
-              PATCH=$((PATCH + 1))
+              # Force base-10 to avoid octal errors on tags like v1.3.08
+              PATCH=$((10#$PATCH + 1))
               NEW_TAG="v${MAJOR}.${MINOR}.${PATCH}"
             fi
           fi
 
-          echo "new_tag=$NEW_TAG" >> $GITHUB_OUTPUT
+          echo "new_tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
           echo "🚀 Release tag set to: $NEW_TAG"
 
       - name: Install Rust
@@ -68,6 +68,7 @@ jobs:
 
       - name: Build
         run: cargo build --release --target aarch64-unknown-linux-gnu --no-default-features --features "web-ui,base64-url,tls-rustls-native"
+
       - name: Create Release and Upload Binary
         uses: svenstaro/upload-release-action@v2
         with:
