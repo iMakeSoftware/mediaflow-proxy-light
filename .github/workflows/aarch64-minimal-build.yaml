@@ -31,8 +31,6 @@ jobs:
       - name: Determine Release Tag
         id: tag
         run: |
-          set -l new_tag ""
-
           if [ -n "${{ github.event.inputs.tag }}" ]; then
               NEW_TAG="${{ github.event.inputs.tag }}"
           else
