@@ -51,8 +51,7 @@ jobs:
         # Extractor tests are excluded here — they hit real upstream hosts
         # (Cloudflare / Turnstile-protected) and are run locally only.
         run: |
-          cargo test --release --lib --bins -- --test-threads=1
-          cargo test --release --test auth_tests --test config_tests -- --test-threads=1
+          cargo test --release --lib --bins --test auth_tests --test config_tests -- --test-threads=1
 
   # ---------------------------------------------------------------------------
   # Android cross-compile smoke test (arm64 only — covers 95%+ of devices)
