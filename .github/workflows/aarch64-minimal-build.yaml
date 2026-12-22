@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g., v0.2.0). Leave empty to auto-increment patch version.'
+        description: 'Release tag (e.g., v1.0.0). Leave empty to auto-increment patch version.'
         required: false
         type: string
 
@@ -38,7 +38,7 @@ jobs:
             TAGS=$(git tag -l "v*")
             LATEST_TAG=$(printf '%s\n' "$TAGS" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
             if [ -z "$LATEST_TAG" ]; then
-              NEW_TAG="v0.1.0"
+              NEW_TAG="v1.0.0"
             else
               # Strip the 'v' prefix and split into major.minor.patch
               VERSION=${LATEST_TAG#v}
@@ -46,7 +46,7 @@ jobs:
               IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
               # Force base-10 to avoid octal errors on tags like v1.3.08
               PATCH=$((10#$PATCH + 1))
-              NEW_TAG="v${MAJOR}.${MINOR}.${PATCH}"
+              NEW_TAG="v${MAJOR}.${MINOR}.$(PATCH)-slim"
             fi
           fi
 
@@ -70,7 +70,7 @@ jobs:
       - name: Create Release and Upload Binary
         uses: svenstaro/upload-release-action@v2
         with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          repo_token: ${{ github.token }}
           file: target/aarch64-unknown-linux-gnu/release/mediaflow-proxy-light
           asset_name: mediaflow-proxy-light-linux-aarch64
           # Uses the dynamically generated tag (or manual override)
