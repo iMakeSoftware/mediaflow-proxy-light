@@ -11,6 +11,7 @@ use tracing::error;
 use crate::{
     config::{ProxyConfig, ProxyRouteConfig, ProxyRouter},
     error::{AppError, AppResult},
+    models::http::client_builder,
 };
 
 #[derive(Clone)]
@@ -85,7 +86,7 @@ impl StreamManager {
     /// overhead at high concurrency.
     fn create_default_client(config: &ProxyConfig, proxy_router: &ProxyRouter) -> Client {
         let follow_redirects = config.follow_redirects;
-        let mut builder = Client::builder()
+        let mut builder = client_builder()
             // TCP connect timeout (handshake only — does NOT include pool-acquisition wait).
             .connect_timeout(Duration::from_secs(config.connect_timeout))
             // NO .timeout() here — a client-level timeout applies to the full request
@@ -97,7 +98,7 @@ impl StreamManager {
             // Cap idle connections retained per upstream host.
             .pool_max_idle_per_host(config.pool_max_idle_per_host)
             // Use a browser-like User-Agent so CDNs (e.g. Akamai) don't block the request.
-            .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+            .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36")
             // Disable auto-decompression so we stream the raw bytes unchanged.
             .no_brotli()
             .no_deflate()
@@ -128,7 +129,7 @@ impl StreamManager {
         config: &ProxyConfig,
         route_config: &ProxyRouteConfig,
     ) -> AppResult<Client> {
-        let mut builder = Client::builder()
+        let mut builder = client_builder()
             .connect_timeout(Duration::from_secs(config.connect_timeout))
             // No client-level timeout — see create_default_client for rationale.
             .pool_idle_timeout(Duration::from_secs(config.pool_idle_timeout))
@@ -136,7 +137,7 @@ impl StreamManager {
             .no_brotli()
             .no_deflate()
             .no_gzip()
-            .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+            .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36");
 
         if route_config.proxy
             && let Some(proxy_url) = route_config.proxy_url.as_ref()

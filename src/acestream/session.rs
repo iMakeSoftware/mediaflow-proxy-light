@@ -16,6 +16,7 @@ use dashmap::DashMap;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::models::http::client_builder;
 // ---------------------------------------------------------------------------
 // Engine JSON response
 // ---------------------------------------------------------------------------
@@ -89,11 +90,11 @@ impl Default for AcestreamSessionManager {
     fn default() -> Self {
         Self {
             sessions: Arc::new(DashMap::new()),
-            client: reqwest::Client::builder()
+            client: client_builder()
                 .timeout(Duration::from_secs(30))
                 .build()
                 .unwrap_or_default(),
-            stream_client: reqwest::Client::builder()
+            stream_client: client_builder()
                 .connect_timeout(Duration::from_secs(30))
                 // Deliberately no .timeout() — live MPEG-TS streams run indefinitely.
                 .no_gzip()

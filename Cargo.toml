@@ -40,8 +40,8 @@ os_info = { path = "crates/os_info_stub" }
 # Exactly one of the three TLS backends must be enabled.
 default = [
     "hls", "mpd", "drm", "xtream", "extractors", "web-ui",
-    "base64-url", "telegram", "acestream",
-    "tls-rustls",
+    "base64-url", "telegram", "acestream", "tls-rustls",
+    "tls-rustls-webpki",
 ]
 hls = ["dep:m3u8-rs"]
 mpd = ["dep:async-stream", "dep:quick-xml"]
@@ -62,10 +62,9 @@ ffi = []    # iOS C FFI bridge (used when building xcframework)
 # Android/iOS where the system trust store isn't at standard Unix paths
 # (`/etc/ssl/*`) that `openssl-probe` scans → an empty root store → every
 # TLS handshake fails cert verification.
-tls-native = ["reqwest/native-tls"]
-tls-rustls = ["reqwest/rustls-tls-webpki-roots"]
-tls-rustls-native = ["reqwest/rustls-tls-native-roots"]
-
+tls-native = ["reqwest/native-tls-no-alpn"]
+tls-rustls = ["reqwest/rustls-no-provider", "dep:rustls"]
+tls-rustls-webpki = ["tls-rustls", "dep:webpki-root-certs"]
 # Optional: vendored OpenSSL (only relevant when `tls-native` is used on
 # platforms without a system OpenSSL, e.g. some cross-compiles).
 vendored-openssl = ["openssl/vendored"]
@@ -121,11 +120,11 @@ async-trait = "0.1"
 # OS TLS stack (SecureTransport on macOS, OpenSSL on Linux) and avoids
 # rustls JA3/JA4 fingerprint blocks on CDNs like Akamai — but it conflicts
 # with BoringSSL on Android, so mobile builds use `tls-rustls`.
-reqwest = { version = "0.12.28", default-features = false, features = ["stream", "json", "socks", "gzip", "deflate"] }
+reqwest = { version = "0.13", default-features = false, features = ["stream", "json", "socks", "gzip", "deflate", "query", "form"] }
 # Browser TLS/JA3 impersonation — used by extractors that hit Cloudflare-protected
 # hosts (e.g. DoodStream → playmogo.com). wreq is a reqwest fork with Chrome
 # fingerprint spoofing, equivalent to Python's curl_cffi with impersonate="chrome".
-wreq = { version = "0.16", default-features = false, features = ["cookies", "gzip", "brotli", "zstd", "deflate", "json", "socks", "webpki-roots", "tokio-rt", "query", "form", "multipart", "charset", "stream", "system-proxy", "tracing", "parking_lot"], optional = true }
+wreq = { version = "0.16", default-features = false, features = ["cookies", "gzip", "brotli", "zstd", "deflate", "json", "socks", "webpki-roots", "tokio-rt", "query", "form", "multipart", "charset", "stream", "system-proxy", "parking_lot", "tracing"], optional = true }
 
 # Crypto — AES-CBC for proxy-URL encryption, AES-CTR for CENC DRM, AES-GCM for F16Px
 aes = "0.8"
@@ -197,6 +196,12 @@ redis = { version = "0.27", features = ["tokio-comp", "connection-manager"], opt
 # Telegram MTProto
 grammers-client = { version = "0.7", optional = true }
 grammers-tl-types = { version = "0.7", optional = true }
+
+# tls-rustls-webpki
+webpki-root-certs = { version = "1", optional = true }
+
+# tls-rustls
+rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"], optional = true }
 
 # Vendored OpenSSL (only needed for legacy builds; prefer rustls)
 openssl = { version = "0.10", features = ["vendored"], optional = true }

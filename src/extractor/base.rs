@@ -1,5 +1,6 @@
 //! Base extractor trait and shared types.
 
+use crate::models::http::client_builder;
 use dashmap::DashMap;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json;
@@ -103,14 +104,14 @@ fn get_shared_extractor_client(proxy_url: Option<&str>) -> reqwest::Client {
 }
 
 fn build_reqwest_client(proxy_url: Option<&str>) -> reqwest::Client {
-    let mut builder = reqwest::Client::builder()
+    let mut builder = client_builder()
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::limited(5))
         .pool_max_idle_per_host(20)
         .pool_idle_timeout(Duration::from_secs(90))
         .user_agent(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-             (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+             (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
         );
 
     if let Some(url) = proxy_url {
@@ -195,7 +196,7 @@ impl BaseExtractor {
         base_headers.insert(
             "user-agent".to_string(),
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-             (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+             (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
                 .to_string(),
         );
         base_headers.extend(request_headers);

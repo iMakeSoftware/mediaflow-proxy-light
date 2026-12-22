@@ -19,6 +19,7 @@ use tokio::sync::{Mutex, Notify};
 use tokio::time::timeout;
 
 use crate::cache::local::LocalCache;
+use crate::models::http::client_builder;
 
 /// Configuration for the global HLS pre-buffer pool.
 #[derive(Debug, Clone)]
@@ -152,7 +153,7 @@ impl HlsPrebuffer {
             config.max_prefetchers as u64 * config.segments_ahead as u64 * 4,
             config.segment_cache_ttl,
         );
-        let client = reqwest::Client::builder()
+        let client = client_builder()
             .timeout(Duration::from_secs(30))
             .build()
             .expect("Failed to build reqwest client for HLS prebuffer");

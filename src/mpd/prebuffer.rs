@@ -14,7 +14,7 @@ use tokio::time::timeout;
 use tracing::{debug, info, warn};
 
 use crate::cache::local::LocalCache;
-
+use crate::models::http::client_builder;
 // ---------------------------------------------------------------------------
 // Per-playlist prefetcher
 // ---------------------------------------------------------------------------
@@ -75,7 +75,7 @@ struct DashPrebufferInner {
 
 impl DashPrebuffer {
     pub fn new(cache: LocalCache, inactivity_timeout_secs: u64) -> Self {
-        let client = reqwest::Client::builder()
+        let client = client_builder()
             .connect_timeout(Duration::from_secs(10))
             .build()
             .expect("Failed to create prebuffer HTTP client");

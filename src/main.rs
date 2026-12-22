@@ -1,3 +1,4 @@
+use crate::models::http::client_builder;
 use actix_cors::Cors;
 use actix_web::middleware::Logger;
 use actix_web::{App, HttpServer, web};
@@ -96,7 +97,7 @@ async fn main() -> std::io::Result<()> {
     // Use configured value if present; otherwise auto-detect via ipify/checkip.
     let mut forward_cfg = config.forward.clone();
     if forward_cfg.public_ip.is_none() {
-        let ip_detect_client = reqwest::Client::builder()
+        let ip_detect_client = client_builder()
             .timeout(std::time::Duration::from_secs(5))
             .build()
             .ok();
