@@ -1,6 +1,6 @@
 use reqwest::{Client, ClientBuilder};
 
-#[cfg(feature = "tls-rustls-webpki")]
+#[cfg(any(feature = "tls-rustls-webpki", feature = "tls-rustls-full"))]
 fn webpki_certs() -> &'static [reqwest::Certificate] {
     use std::sync::OnceLock;
 
@@ -14,7 +14,7 @@ fn webpki_certs() -> &'static [reqwest::Certificate] {
 }
 
 /// Returns a `ClientBuilder` configured with bundled Mozilla roots when
-/// `tls-rustls-webpki` is active, or the default platform verifier otherwise.
+/// `tls-rustls-webpki` or 'tls-rustls-full' is active, or the default platform verifier if only 'tls-rustls' is active.
 pub fn client_builder() -> ClientBuilder {
     #[cfg(feature = "tls-rustls")]
     {
@@ -28,7 +28,7 @@ pub fn client_builder() -> ClientBuilder {
 
     let builder = Client::builder();
 
-    #[cfg(feature = "tls-rustls-webpki")]
+    #[cfg(any(feature = "tls-rustls-webpki", feature = "tls-rustls-full"))]
     let builder = builder.tls_certs_only(webpki_certs().iter().cloned());
 
     builder

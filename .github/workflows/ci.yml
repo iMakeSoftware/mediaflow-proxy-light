@@ -94,4 +94,4 @@ jobs:
             --release \
             --target aarch64-linux-android \
             --no-default-features \
-            --features "hls,mpd,drm,xtream,extractors,telegram,acestream,web-ui,base64-url,tls-rustls-webpki"
+            --features "hls,mpd,drm,xtream,extractors,telegram,acestream,web-ui,base64-url,tls-rustls-full"
