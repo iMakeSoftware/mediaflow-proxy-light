@@ -63,7 +63,7 @@ ffi = []    # iOS C FFI bridge (used when building xcframework)
 # (`/etc/ssl/*`) that `openssl-probe` scans → an empty root store → every
 # TLS handshake fails cert verification.
 tls-rustls = ["reqwest/rustls-no-provider", "dep:rustls"]
-tls-rustls-webpki = ["tls-rustls", "dep:webpki-root-certs"]
+tls-rustls-webpki = ["tls-rustls", "dep:rustls", "dep:webpki-root-certs"]
 tls-rustls-full = ["reqwest/rustls", "dep:webpki-root-certs"]
 
 # ---------------------------------------------------------------------------
@@ -198,7 +198,7 @@ grammers-tl-types = { version = "0.7", optional = true }
 webpki-root-certs = { version = "1", optional = true }
 
 # tls-rustls
-rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
 
 # ---------------------------------------------------------------------------
 # Dev dependencies
