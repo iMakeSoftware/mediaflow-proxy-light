@@ -1075,7 +1075,7 @@ pub fn build_hls_media_playlist(
     let effective_start_offset = if is_ts_mode && is_live && start_offset.is_none() {
         Some(-30.0f64)
     } else {
-	start_offset.or(if is_live { Some(-30.0) } else { None })
+        start_offset.or(if is_live { Some(-30.0) } else { None })
     };
 
     if let Some(offset) = effective_start_offset {
