@@ -6,7 +6,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  RUST_VERSION: 1.100.1
+  RUST_VERSION: 1.101.0
   DOCKER_IMAGE: ghcr.io/${{ github.repository }}
 
 permissions:
@@ -28,10 +28,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
             artifact_name: mediaflow-proxy-light
             asset_name: mediaflow-proxy-light-linux-x86_64
-          # Native ARM runner — avoids cross-compile entirely.  Cross-compiling
-          # boring-sys2 via gcc-aarch64-linux-gnu is unreliable (cc-rs / CMake /
-          # bindgen can silently fall back to host gcc, producing x86_64 .o files
-          # in the rlib → `Relocations in generic ELF (EM: 62)` at final link).
+          # Native ARM runner — avoids cross-compile entirely.
           - os: ubuntu-26.04-arm
             target: aarch64-unknown-linux-gnu
             artifact_name: mediaflow-proxy-light
@@ -64,9 +61,6 @@ jobs:
           prefix-key: "desktop-${{ matrix.target }}"
 
       - name: Build
-        # Default features include `tls-rustls` (pure-Rust TLS), so no system
-        # OpenSSL is needed on any target.  Each matrix entry runs on a native
-        # host for its target, so no cross-compile env vars are needed.
         run: cargo build --release --target ${{ matrix.target }}
 
       - name: Upload binary to release

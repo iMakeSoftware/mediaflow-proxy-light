@@ -9,7 +9,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  RUST_VERSION: 1.100.1
+  RUST_VERSION: 1.101.0
 
 # Cancel in-progress runs for the same PR/branch to save CI minutes
 # when Dependabot pushes multiple commits to the same PR.
@@ -88,8 +88,6 @@ jobs:
           export CC_aarch64_linux_android="$TOOLCHAIN/bin/aarch64-linux-android21-clang"
           export AR_aarch64_linux_android="$TOOLCHAIN/bin/llvm-ar"
           export RANLIB_aarch64_linux_android="$TOOLCHAIN/bin/llvm-ranlib"
-          # tls-rustls instead of tls-native/vendored-openssl: avoids linker
-          # conflicts between OpenSSL and BoringSSL.
           cargo build \
             --release \
             --target aarch64-linux-android \
