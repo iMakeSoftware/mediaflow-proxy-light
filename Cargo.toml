@@ -128,7 +128,7 @@ aes = "0.8"
 cbc = { version = "0.1", features = ["alloc"] }
 cipher = { version = "0.4", features = ["block-padding"] }
 rand = "0.9.3"
-base64 = "0.22.1"
+base64 = "0.23.1"
 
 # Encoding / data
 uuid = { version = "1", features = ["v4"] }
