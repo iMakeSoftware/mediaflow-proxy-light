@@ -6,7 +6,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 use tokio::time::{Duration, timeout};
-use tracing::{error, info};
+use tracing::error;
 
 use crate::{
     config::{ProxyConfig, ProxyRouteConfig, ProxyRouter},
@@ -124,7 +124,6 @@ impl StreamManager {
         {
             match Proxy::all(proxy_url) {
                 Ok(proxy) => {
-                    tracing::info!("Building route client with proxy {}", proxy_url);
                     builder = builder.proxy(proxy);
                 }
                 Err(e) => {
@@ -400,7 +399,6 @@ impl StreamManager {
             Ok(bytes) => {
                 total_bytes = total_bytes.saturating_add(bytes.len());
                 if progress_interval > 0 && total_bytes >= next_progress_log {
-                    info!("Streamed {} bytes", total_bytes);
                     next_progress_log = total_bytes.saturating_add(progress_interval);
                 }
                 Ok(bytes)
