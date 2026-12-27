@@ -3,11 +3,6 @@ name = "mediaflow-proxy-light"
 version = "1.0.0"
 edition = "2024"
 
-# Ignore dependencies that cargo-machete flags but are legitimately behind
-# disabled feature flags (detected when those features aren't in `default`).
-[package.metadata.cargo-machete]
-ignored = ["deadpool-redis", "redis", "openssl"]
-
 # Replace the `os_info` crate with a ~100-line stub in crates/os_info_stub/.
 # Upstream pulls in `objc2-ui-kit` + `objc2-foundation` on iOS — ~23 MB of
 # compiled UIKit bindings — purely to produce a system-info string that
@@ -22,21 +17,9 @@ os_info = { path = "crates/os_info_stub" }
 # Features
 # ---------------------------------------------------------------------------
 [features]
-# The default TLS backend is `tls-rustls` (pure-Rust).  We can't use
-# `tls-native` by default because:
-#   * `extractors` pulls in `wreq` → `btls` which statically
-#     links BoringSSL and exports SSL_* / BIO_* / ERR_* symbols.
-#   * `tls-native` pulls in `openssl-sys` which also needs those symbol
-#     names — resolving to BoringSSL's versions at link time, which lack
-#     OpenSSL-3-only symbols like `ERR_get_error_all`, `SSL_read_ex`,
-#     `SSL_get1_peer_certificate`, `SSL_CTX_ctrl` → link failure on Linux.
-#
-# `tls-native` is still available as an opt-in (macOS works; Linux needs
-# `--no-default-features` and disabling `extractors`).  It avoids rustls
-# JA3/JA4 fingerprint blocks on a few Akamai-protected CDNs, but wreq
-# already handles the known fingerprint-sensitive hosts in our extractor
-# list, so rustls is the safe default for the rest of the proxy traffic.
-#
+# The default TLS backend is `tls-rustls-webpki` (rustls w/ bundled webpki root certs). 
+# We can't use `tls-rustls-slim` by default because it relies on platform-verifier for OS root certs
+# which doesnt work on all targets, so tls-rustls-webpki is the safe default for the rest of the proxy traffic.
 # Exactly one of the three TLS backends must be enabled.
 default = [
     "hls", "mpd", "drm", "xtream", "extractors", "web-ui",
@@ -112,9 +95,9 @@ bytes = "1.11"
 async-trait = "0.1"
 
 # HTTP client — the TLS backend is selected by the `tls-rustls` /
-# `tls-rustls-slim` / `tls-rustls-webpki` feature flags (see [features] above). `tls-rustls` uses the
-# OS CA certs
-reqwest = { version = "0.13", default-features = false, features = ["http2", "stream", "json", "brotli", "gzip", "zstd", "deflate", "query", "form", "charset"] }
+# `tls-rustls-slim` / `tls-rustls-webpki` feature flags (see [features] above).
+#  `tls-rustls/tls-rustls-slim` use OS certs
+reqwest = { version = "0.13", default-features = false, features = ["http2", "stream", "json", "query", "form"] }
 # Browser TLS/JA3 impersonation — used by extractors that hit Cloudflare-protected
 # hosts (e.g. DoodStream → playmogo.com). wreq is a reqwest fork with Chrome
 # fingerprint spoofing, equivalent to Python's curl_cffi with impersonate="chrome".

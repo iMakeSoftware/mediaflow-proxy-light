@@ -193,8 +193,6 @@ async fn handle_proxy_request(
     }
 }
 
-/// Resolve the effective destination URL for a proxy stream request.
-///
 /// Priority:
 /// 1. `proxy_data.destination` (from encrypted token or `d=` query param) — used as-is.
 /// 2. `d=` query param is a base64url-encoded URL — decode and use it.
