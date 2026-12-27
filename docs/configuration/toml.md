@@ -24,12 +24,12 @@ wget https://raw.githubusercontent.com/iMakeSoftware/MediaFlow-Proxy-Light/main/
 # Server
 # ===========================================================================
 [server]
-host    = ["127.0.0.1"]   # Array format to allow multiple host bindings, use ["0.0.0.0"] for IPv4 Docker or remote access. Can also be set to listen on IPv6 e.g. ["0.0.0.0","::"] to listen on all IPv4 and IPv6 interfaces
+host    = ["0.0.0.0"]     # Default; use ["127.0.0.1"] for loopback only. Add "::" for IPv6.
 port    = 8888
-workers = 4             # Default: 4
+workers = 4              # Default: 4
 path    = ""            # Public reverse-proxy path prefix, e.g. "/mediaflow/prefix"
                         # Empty string (default) serves at root.
-                        # Must start with "/" if specified; no trailing slash.
+                        # Normalized to one leading slash with no trailing slash.
                         # Use when hosting behind a reverse proxy at a sub-path.
 
 # ===========================================================================
@@ -44,7 +44,7 @@ api_password = "changeme"   # Default — always replace with a strong secret be
 [proxy]
 connect_timeout  = 30       # TCP handshake timeout (seconds)
 follow_redirects = true
-buffer_size      = 262144   # Streaming buffer size in bytes (256 KB)
+buffer_size      = 262144   # Base progress-log interval in bytes (logs every 10 intervals; 0 disables)
 proxy_url        = ""       # Global upstream proxy (http/https/socks4/socks5)
 all_proxy        = false    # Route ALL upstream requests through proxy_url
 
@@ -59,18 +59,16 @@ request_timeout_factor  = 8
 # response-headers received.  Body streaming is NOT limited by this.
 
 max_concurrent_per_host = 10
-# Maximum concurrent in-flight upstream requests per origin host.
-# Matches aiohttp's `limit_per_host=10` and browsers' per-origin connection
-# cap.  Capping here forces HTTP/1.1 keep-alive reuse for bursty traffic —
-# later requests skip TCP+TLS setup and go significantly faster.  Excess
-# requests queue until a slot opens.  Set to 0 to disable (unlimited).
+# Maximum concurrent streamed upstream requests per origin host.
+# This limits concurrency independently of HTTP/1.1 or HTTP/2; it does not
+# force a protocol. Excess requests queue until a slot opens. Set to 0 to disable.
 
 pool_idle_timeout       = 90
 # Seconds an idle upstream connection is kept in the pool before being
 # closed.
 
 pool_max_idle_per_host  = 100
-# Maximum idle upstream connections retained per host per worker thread.
+# Maximum idle upstream connections retained per host in each client pool.
 
 body_read_timeout       = 60
 # Timeout (seconds) for fully reading a small response body via

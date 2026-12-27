@@ -3,7 +3,6 @@ use regex::Regex;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
-use tracing::warn;
 use url::Url;
 
 #[derive(Debug, Deserialize, Clone)]
@@ -24,7 +23,7 @@ pub struct ServerConfig {
 pub struct ProxyRouteConfig {
     #[serde(default)]
     pub proxy: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_optional_non_empty_string")]
     pub proxy_url: Option<String>,
     #[serde(default = "default_verify_ssl")]
     pub verify_ssl: bool,
@@ -32,6 +31,15 @@ pub struct ProxyRouteConfig {
 
 fn default_verify_ssl() -> bool {
     true
+}
+
+fn deserialize_optional_non_empty_string<'de, D>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<String>::deserialize(deserializer)?.filter(|value| !value.is_empty()))
 }
 
 // ── ProxyConfig defaults ────────────────────────────────────────────────────
@@ -58,14 +66,15 @@ pub struct ProxyConfig {
     /// TCP handshake timeout (seconds) for a new upstream connection.
     pub connect_timeout: u64,
 
-    /// Chunk buffer size used by the streaming pipeline.
+    /// Base byte interval for stream progress logs, emitted every ten intervals.
+    /// Set to 0 to disable progress logs.
     pub buffer_size: usize,
 
     /// Whether reqwest should follow 3xx redirects.
     pub follow_redirects: bool,
 
     /// Optional default upstream HTTP/HTTPS/SOCKS proxy URL.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_optional_non_empty_string")]
     pub proxy_url: Option<String>,
 
     /// If true, route all upstream traffic through `proxy_url`.
@@ -84,10 +93,8 @@ pub struct ProxyConfig {
     #[serde(default = "default_request_timeout_factor")]
     pub request_timeout_factor: u64,
 
-    /// Maximum concurrent in-flight upstream requests per origin host.
-    /// Matches aiohttp's `limit_per_host=10` default; set to 0 to disable.
-    /// Capping here forces HTTP/1.1 keep-alive reuse for bursty traffic
-    /// and dramatically reduces per-request latency.
+    /// Maximum concurrent streamed upstream requests per origin host.
+    /// Set to 0 to disable the limiter. Does not select or force a protocol.
     ///
     /// Default: `10`.
     #[serde(default = "default_max_concurrent_per_host")]
@@ -99,7 +106,7 @@ pub struct ProxyConfig {
     #[serde(default = "default_pool_idle_timeout")]
     pub pool_idle_timeout: u64,
 
-    /// Maximum idle upstream connections retained per host per worker.
+    /// Maximum idle upstream connections retained per host in each client pool.
     ///
     /// Default: `100`.
     #[serde(default = "default_pool_max_idle_per_host")]
@@ -304,7 +311,7 @@ pub struct AcestreamConfig {
     pub buffer_size: usize,
     /// Static access token for the Acestream engine HTTP API (engine API key).
     /// Required on some Android builds that lock the HTTP API behind a token.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_optional_non_empty_string")]
     pub access_token: Option<String>,
 }
 
@@ -399,7 +406,7 @@ fn default_byparr_timeout() -> u64 {
 pub struct ExtractorConfig {
     /// Byparr service URL for Cloudflare bypass (FlareSolverr-compatible API).
     /// Example: http://localhost:8192
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_optional_non_empty_string")]
     pub byparr_url: Option<String>,
     /// Timeout in seconds for Byparr requests.
     #[serde(default = "default_byparr_timeout")]
@@ -446,7 +453,7 @@ pub struct ForwardConfig {
     /// MediaFlow's own public IP. When set, substitutes `{mediaflow_ip}` in
     /// forwarded request URLs and bodies so debrid services receive a consistent
     /// `ip=` parameter matching the TCP source IP. Auto-detected at startup if unset.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_optional_non_empty_string")]
     pub public_ip: Option<String>,
 }
 
@@ -658,11 +665,13 @@ impl Config {
 
         if let Ok(config_path) = std::env::var("CONFIG_PATH") {
             let path = Path::new(&config_path);
-            if path.exists() {
-                builder = builder.add_source(config::File::with_name(&config_path));
-            } else {
-                warn!("Config file not found at {}", config_path);
+            if !path.is_file() {
+                return Err(config::ConfigError::Message(format!(
+                    "CONFIG_PATH does not point to a file: {}",
+                    path.display()
+                )));
             }
+            builder = builder.add_source(config::File::with_name(&config_path));
         }
 
         // Python mediaflow-proxy compatibility: honour flat env vars when the
@@ -791,7 +800,74 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_server_path;
+    use super::{Config, normalize_server_path};
+
+    #[test]
+    fn example_toml_deserializes_server_and_proxy_settings() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/config-example.toml");
+        let loaded = config::Config::builder()
+            .add_source(config::File::with_name(path))
+            .build()
+            .unwrap();
+        let config: Config = loaded.try_deserialize().unwrap();
+
+        assert_eq!(config.server.host, ["0.0.0.0"]);
+        assert_eq!(config.server.port, 8888);
+        assert_eq!(config.server.workers, 4);
+        assert_eq!(config.server.path, "");
+
+        assert_eq!(config.proxy.connect_timeout, 30);
+        assert_eq!(config.proxy.buffer_size, 262144);
+        assert!(config.proxy.follow_redirects);
+        assert!(!config.proxy.all_proxy);
+        assert_eq!(config.proxy.request_timeout_factor, 8);
+        assert_eq!(config.proxy.max_concurrent_per_host, 10);
+        assert_eq!(config.proxy.pool_idle_timeout, 90);
+        assert_eq!(config.proxy.pool_max_idle_per_host, 100);
+        assert_eq!(config.proxy.body_read_timeout, 60);
+        assert_eq!(config.proxy.proxy_url, None);
+        assert_eq!(config.proxy.transport_routes.len(), 2);
+        assert_eq!(config.forward.public_ip, None);
+    }
+
+    #[test]
+    fn server_and_proxy_settings_can_be_overridden_from_toml() {
+        let source = config::File::from_str(
+            r#"
+                [server]
+                host = "127.0.0.1"
+                port = 9000
+                workers = 2
+                path = "/media"
+
+                [proxy]
+                connect_timeout = 12
+                buffer_size = 8192
+                follow_redirects = false
+                all_proxy = true
+                max_concurrent_per_host = 0
+
+                [auth]
+                api_password = "test"
+            "#,
+            config::FileFormat::Toml,
+        );
+        let loaded = config::Config::builder()
+            .add_source(source)
+            .build()
+            .unwrap();
+        let config: Config = loaded.try_deserialize().unwrap();
+
+        assert_eq!(config.server.host, ["127.0.0.1"]);
+        assert_eq!(config.server.port, 9000);
+        assert_eq!(config.server.workers, 2);
+        assert_eq!(config.server.path, "/media");
+        assert_eq!(config.proxy.connect_timeout, 12);
+        assert_eq!(config.proxy.buffer_size, 8192);
+        assert!(!config.proxy.follow_redirects);
+        assert!(config.proxy.all_proxy);
+        assert_eq!(config.proxy.max_concurrent_per_host, 0);
+    }
 
     #[test]
     fn normalize_server_path_collapses_repeated_slashes() {
