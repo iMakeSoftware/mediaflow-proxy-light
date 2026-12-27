@@ -41,7 +41,7 @@ os_info = { path = "crates/os_info_stub" }
 default = [
     "hls", "mpd", "drm", "xtream", "extractors", "web-ui",
     "base64-url", "telegram", "acestream",
-    "tls-rustls-full",
+    "tls-rustls-webpki",
 ]
 hls = ["dep:m3u8-rs"]
 mpd = ["dep:async-stream", "dep:quick-xml"]
@@ -57,14 +57,13 @@ transcode = []
 ffi = []    # iOS C FFI bridge (used when building xcframework)
 
 # TLS backends for `reqwest` (choose one — enabled via --features)
-# `rustls-tls-webpki-roots` bundles Mozilla's CA list into the binary instead
-# of probing the host filesystem (`rustls-tls-native-roots`).  Required for
+# `tls-rustls-webpki` bundles Mozilla's CA list into the binary instead
+# of probing the host filesystem (`tls-rustls-slim/tls-rustls`).  Required for
 # Android/iOS where the system trust store isn't at standard Unix paths
-# (`/etc/ssl/*`) that `openssl-probe` scans → an empty root store → every
-# TLS handshake fails cert verification.
-tls-rustls = ["reqwest/rustls-no-provider", "dep:rustls"]
-tls-rustls-webpki = ["tls-rustls", "dep:rustls", "dep:webpki-root-certs"]
-tls-rustls-full = ["reqwest/rustls", "dep:webpki-root-certs"]
+# (`/etc/ssl/*`) that `platform-verifier` scans.
+tls-rustls-slim = ["reqwest/rustls-no-provider", "dep:rustls"]
+tls-rustls-webpki = ["reqwest/rustls", "dep:webpki-root-certs"]
+tls-rustls = ["reqwest/rustls"]
 
 # ---------------------------------------------------------------------------
 # Lints
@@ -106,28 +105,26 @@ actix-web = "4.13"
 actix-cors = "0.7"
 tokio = { version = "1.51", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1"
 futures = "0.3"
 bytes = "1.11"
 async-trait = "0.1"
 
-# HTTP client — the TLS backend is selected by the `tls-native` /
-# `tls-rustls` feature flags (see [features] above).  `native-tls` uses the
-# OS TLS stack (SecureTransport on macOS, OpenSSL on Linux) and avoids
-# rustls JA3/JA4 fingerprint blocks on CDNs like Akamai — but it conflicts
-# with BoringSSL on Android, so mobile builds use `tls-rustls`.
-reqwest = { version = "0.13", default-features = false, features = ["stream", "json", "socks", "gzip", "deflate", "query", "form"] }
+# HTTP client — the TLS backend is selected by the `tls-rustls` /
+# `tls-rustls-slim` / `tls-rustls-webpki` feature flags (see [features] above). `tls-rustls` uses the
+# OS CA certs
+reqwest = { version = "0.13", default-features = false, features = ["http2", "stream", "json", "socks", "gzip", "zstd", "deflate", "query", "form", "charset"] }
 # Browser TLS/JA3 impersonation — used by extractors that hit Cloudflare-protected
 # hosts (e.g. DoodStream → playmogo.com). wreq is a reqwest fork with Chrome
 # fingerprint spoofing, equivalent to Python's curl_cffi with impersonate="chrome".
-wreq = { version = "0.16", default-features = false, features = ["cookies", "gzip", "brotli", "zstd", "deflate", "json", "socks", "webpki-roots", "tokio-rt", "query", "form", "multipart", "charset", "stream", "system-proxy", "parking_lot", "tracing"], optional = true }
+wreq = { version = "0.16", default-features = false, features = ["cookies", "gzip", "brotli", "zstd", "deflate", "json", "socks", "webpki-roots", "query", "form", "multipart", "charset", "stream", "tracing", "tokio-rt", "parking_lot" ], optional = true }
 
 # Crypto — AES-CBC for proxy-URL encryption, AES-CTR for CENC DRM, AES-GCM for F16Px
 aes = "0.8"
 cbc = { version = "0.1", features = ["alloc"] }
 cipher = { version = "0.4", features = ["block-padding"] }
-rand = "0.9.3"
+rand = "0.9.5"
 base64 = "0.23.1"
 
 # Encoding / data
@@ -139,7 +136,7 @@ thiserror = "2"
 
 # Configuration
 config = "0.15"
-socket2 = "0.6"
+socket2 = "0.6.5"
 
 # Logging
 tracing = "0.1"
@@ -197,7 +194,7 @@ grammers-tl-types = { version = "0.7", optional = true }
 # tls-rustls-webpki
 webpki-root-certs = { version = "1", optional = true }
 
-# tls-rustls
+# tls-rustls-slim
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
 
 # ---------------------------------------------------------------------------
@@ -206,7 +203,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 [dev-dependencies]
 tokio-test = "0.4"
 tempfile = "3.27"
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["full"] }
 
 # ---------------------------------------------------------------------------
 # Library / binary targets

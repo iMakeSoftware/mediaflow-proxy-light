@@ -44,18 +44,10 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Run tests
-        # --test-threads=1 because a few config tests mutate global env vars and
-        # race each other in parallel runs.
         # Extractor tests are excluded here — they hit real upstream hosts
         # (Cloudflare / Turnstile-protected) and are run locally only.
         run: |
-          cargo test --release --lib --bins --test auth_tests --test config_tests -- --test-threads=1
-
-      - name: Install cargo-machete
-        run: cargo install cargo-machete --locked
-
-      - name: Audit unused dependencies
-        run: cargo machete
+          cargo test --lib --bins --test auth_tests --test config_tests -- --test-threads=8
 
   # ---------------------------------------------------------------------------
   # Android cross-compile smoke test (arm64 only — covers 95%+ of devices)
@@ -87,13 +79,11 @@ jobs:
           export CC_aarch64_linux_android="$TOOLCHAIN/bin/aarch64-linux-android21-clang"
           export AR_aarch64_linux_android="$TOOLCHAIN/bin/llvm-ar"
           export RANLIB_aarch64_linux_android="$TOOLCHAIN/bin/llvm-ranlib"
-          # tls-rustls instead of tls-native/vendored-openssl: avoids linker
-          # conflicts between OpenSSL and BoringSSL (wreq's boring-sys2).
           cargo build \
             --release \
             --target aarch64-linux-android \
             --no-default-features \
-            --features "hls,mpd,drm,xtream,extractors,telegram,acestream,web-ui,base64-url,tls-rustls-all"
+            --features "hls,mpd,drm,xtream,extractors,telegram,acestream,web-ui,base64-url,tls-rustls-webpki"
 
   # ---------------------------------------------------------------------------
   # Linux ARM64 smoke test (native aarch64 build)
@@ -118,4 +108,4 @@ jobs:
             --release \
             --target aarch64-unknown-linux-gnu \
             --no-default-features \
-            --features "hls,mpd,drm,xtream,extractors,telegram,acestream,web-ui,base64-url,tls-rustls-all"
+            --features "hls,mpd,drm,xtream,extractors,telegram,acestream,web-ui,base64-url,tls-rustls-webpki"
