@@ -13,8 +13,10 @@ fn webpki_certs() -> &'static [reqwest::Certificate] {
     })
 }
 
-/// Returns a `ClientBuilder` configured with bundled Mozilla roots when
-/// `tls-rustls-webpki` or is active, or the default platform verifier if only 'tls-rustls' is active.
+/// Returns a native `reqwest::ClientBuilder` with the project's HTTP/2 and TLS defaults.
+///
+/// Keeping the native builder return type makes this chainable anywhere a
+/// `reqwest::Client::builder()` would be used.
 pub fn client_builder() -> ClientBuilder {
     #[cfg(feature = "tls-rustls-slim")]
     {
@@ -26,10 +28,7 @@ pub fn client_builder() -> ClientBuilder {
         });
     }
 
-    let builder = Client::builder()
-        .http2_initial_stream_window_size(16 * 1024 * 1024)
-        .http2_initial_connection_window_size(32 * 1024 * 1024)
-        .http2_max_frame_size(1024 * 1024);
+    let builder = Client::builder().http2_adaptive_window(true);
 
     #[cfg(feature = "tls-rustls-webpki")]
     let builder = builder.tls_certs_only(webpki_certs().iter().cloned());

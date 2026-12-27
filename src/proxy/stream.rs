@@ -16,21 +16,13 @@ use crate::{
 
 #[derive(Clone)]
 pub struct StreamManager {
-    /// Fallback shared client (used if per-thread lookup fails).
+    /// Shared client and connection pool for default upstream routes.
     shared_client: Client,
-    /// Per-thread clients — each actix-web worker thread gets its own reqwest
-    /// Client and connection pool.  This eliminates pool contention at high
-    /// concurrency: c=50 across 8 workers becomes c≈6 per pool instead of
-    /// one shared pool serialising 50 simultaneous checkout/connect operations.
-    per_thread_clients: Arc<DashMap<std::thread::ThreadId, Client>>,
     /// Per-route client cache — keyed by a hash of the route config so we
     /// never create more than one client per unique (proxy_url, verify_ssl)
     /// combination, even under high concurrency.
     route_clients: Arc<DashMap<String, Client>>,
-    /// Per-host concurrency limiter — caps simultaneous in-flight upstream
-    /// requests to the same origin.  Forces HTTP/1.1 keep-alive reuse when
-    /// many requests target the same host, which dramatically reduces
-    /// per-request latency for bursts to a single upstream.
+    /// Optional per-host limiter that caps simultaneous upstream requests.
     per_host_semaphores: Arc<DashMap<String, Arc<Semaphore>>>,
     config: ProxyConfig,
     proxy_router: ProxyRouter,
@@ -43,7 +35,6 @@ impl StreamManager {
 
         Self {
             shared_client,
-            per_thread_clients: Arc::new(DashMap::new()),
             route_clients: Arc::new(DashMap::new()),
             per_host_semaphores: Arc::new(DashMap::new()),
             config,
@@ -65,17 +56,6 @@ impl StreamManager {
         self.per_host_semaphores
             .insert(host.to_string(), sem.clone());
         Some(sem)
-    }
-
-    /// Get or create the reqwest Client for the current worker thread.
-    fn thread_client(&self) -> Client {
-        let tid = std::thread::current().id();
-        if let Some(c) = self.per_thread_clients.get(&tid) {
-            return c.clone();
-        }
-        let c = Self::create_default_client(&self.config, &self.proxy_router);
-        self.per_thread_clients.insert(tid, c.clone());
-        c
     }
 
     /// Build the default shared client used when no transport route matches.
@@ -144,7 +124,6 @@ impl StreamManager {
         {
             match Proxy::all(proxy_url) {
                 Ok(proxy) => {
-                    tracing::info!("Building route client with proxy {}", proxy_url);
                     builder = builder.proxy(proxy);
                 }
                 Err(e) => {
@@ -165,6 +144,28 @@ impl StreamManager {
         builder
             .build()
             .map_err(|e| AppError::Internal(format!("Failed to build route client: {}", e)))
+    }
+
+    /// Reuse one client and connection pool for each route configuration.
+    fn client_for_url(&self, url: &str) -> AppResult<Client> {
+        let Some(route_config) = self.proxy_router.get_proxy_config(url) else {
+            return Ok(self.shared_client.clone());
+        };
+
+        let cache_key = format!(
+            "{}|{}|{}",
+            route_config.proxy,
+            route_config.proxy_url.as_deref().unwrap_or(""),
+            route_config.verify_ssl,
+        );
+
+        match self.route_clients.entry(cache_key) {
+            dashmap::mapref::entry::Entry::Occupied(entry) => Ok(entry.get().clone()),
+            dashmap::mapref::entry::Entry::Vacant(entry) => {
+                let client = Self::build_route_client(&self.config, &route_config)?;
+                Ok(entry.insert(client).clone())
+            }
+        }
     }
 
     /// Extract the host (and port) from a URL for per-host limiting.
@@ -220,27 +221,7 @@ impl StreamManager {
         url: String,
         headers: reqwest::header::HeaderMap,
     ) -> AppResult<Response> {
-        let proxy_config = self.proxy_router.get_proxy_config(&url);
-
-        let client = if let Some(route_config) = proxy_config {
-            let cache_key = format!(
-                "{}|{}|{}",
-                route_config.proxy,
-                route_config.proxy_url.as_deref().unwrap_or(""),
-                route_config.verify_ssl,
-            );
-
-            match self.route_clients.get(&cache_key) {
-                Some(cached) => cached.clone(),
-                _ => {
-                    let new_client = Self::build_route_client(&self.config, &route_config)?;
-                    self.route_clients.insert(cache_key, new_client.clone());
-                    new_client
-                }
-            }
-        } else {
-            self.thread_client()
-        };
+        let client = self.client_for_url(&url)?;
 
         // Apply timeout only to the connection + response-headers phase.
         // Once send() resolves the header timeout has been satisfied; body
@@ -281,25 +262,7 @@ impl StreamManager {
         headers: reqwest::header::HeaderMap,
         body: bytes::Bytes,
     ) -> AppResult<Response> {
-        let proxy_config = self.proxy_router.get_proxy_config(&url);
-        let client = if let Some(route_config) = proxy_config {
-            let cache_key = format!(
-                "{}|{}|{}",
-                route_config.proxy,
-                route_config.proxy_url.as_deref().unwrap_or(""),
-                route_config.verify_ssl,
-            );
-            match self.route_clients.get(&cache_key) {
-                Some(cached) => cached.clone(),
-                _ => {
-                    let new_client = Self::build_route_client(&self.config, &route_config)?;
-                    self.route_clients.insert(cache_key, new_client.clone());
-                    new_client
-                }
-            }
-        } else {
-            self.thread_client()
-        };
+        let client = self.client_for_url(&url)?;
 
         let header_timeout =
             Duration::from_secs(self.config.connect_timeout * self.config.request_timeout_factor);
@@ -375,10 +338,8 @@ impl StreamManager {
         // Acquire the per-host slot BEFORE dispatching.  For streaming, the
         // permit will be moved into the body stream closure so it lives until
         // the body is fully read (or the client disconnects and the stream
-        // is dropped).  This caps parallel in-flight upstream connections per
-        // host at `config.max_concurrent_per_host`, forcing HTTP/1.1 keep-alive
-        // reuse when many requests target the same origin — eliminating
-        // repeated TCP handshake + TLS cost for warm connections.
+        // is dropped). This preserves the configured per-host concurrency cap
+        // for both HTTP/1.1 and HTTP/2 upstream connections.
         //
         // Returns `None` when the limiter is disabled (max_concurrent_per_host = 0).
         let permit = self.acquire_host_permit(&url).await?;
@@ -431,10 +392,15 @@ impl StreamManager {
         S: Stream<Item = Result<Bytes, AppError>>,
     {
         let mut total_bytes = 0usize;
+        let progress_interval = self.config.buffer_size.saturating_mul(10);
+        let mut next_progress_log = progress_interval;
 
         stream.map(move |chunk| match chunk {
             Ok(bytes) => {
-                total_bytes += bytes.len();
+                total_bytes = total_bytes.saturating_add(bytes.len());
+                if progress_interval > 0 && total_bytes >= next_progress_log {
+                    next_progress_log = total_bytes.saturating_add(progress_interval);
+                }
                 Ok(bytes)
             }
             Err(e) => {

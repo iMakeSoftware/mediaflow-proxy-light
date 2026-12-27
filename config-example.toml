@@ -3,16 +3,16 @@
 # All values shown are defaults unless otherwise noted.
 
 [server]
-host = ["0.0.0.0","::"]
+host = ["0.0.0.0"]  # Add "::" to also bind the IPv6 wildcard address
 port = 8888
-workers = 4  # Number of worker threads (defaults to number of CPU cores)
+workers = 4  # Number of worker threads
 path = ""    # Public URL path prefix behind reverse proxies, e.g. "/mediaflow/prefix"
 
 [proxy]
 connect_timeout = 30    # TCP handshake timeout (seconds)
 follow_redirects = true
-buffer_size = 262144    # Streaming buffer size in bytes (256 KB)
-proxy_url = ""          # Default proxy URL (supports http/https/socks4/socks5)
+buffer_size = 262144    # Base progress-log interval in bytes (logs every 10 intervals; 0 disables)
+proxy_url = ""          # Empty disables the default proxy; otherwise http/https/socks4/socks5
 all_proxy = false       # If true, route all traffic through proxy_url
 
 # ── Upstream tunables (all optional — defaults shown) ─────────────────────────
@@ -27,17 +27,15 @@ request_timeout_factor = 8
 # response-headers received.  Body streaming is NOT limited by this.
 
 max_concurrent_per_host = 10
-# Maximum concurrent in-flight upstream requests per origin host.
-# Matches aiohttp's `limit_per_host=10` and browsers' per-origin connection cap.
-# Capping here forces HTTP/1.1 keep-alive reuse for bursty traffic — later
-# requests skip TCP+TLS setup and go significantly faster.  Excess requests
-# queue until a slot opens.  Set to 0 to disable (unlimited parallelism).
+# Maximum concurrent streamed upstream requests per origin host.
+# This limits concurrency independently of HTTP/1.1 or HTTP/2; it does not
+# force a protocol. Excess requests queue until a slot opens. Set to 0 to disable.
 
 pool_idle_timeout = 90
 # Seconds an idle upstream connection is kept in the pool before being closed.
 
 pool_max_idle_per_host = 100
-# Maximum idle upstream connections retained per host per worker thread.
+# Maximum idle upstream connections retained per host in each client pool.
 
 body_read_timeout = 60
 # Timeout (seconds) for fully reading a small response body via `fetch_bytes()`.

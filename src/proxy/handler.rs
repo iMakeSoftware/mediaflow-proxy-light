@@ -193,8 +193,6 @@ async fn handle_proxy_request(
     }
 }
 
-/// Resolve the effective destination URL for a proxy stream request.
-///
 /// Priority:
 /// 1. `proxy_data.destination` (from encrypted token or `d=` query param) — used as-is.
 /// 2. `d=` query param is a base64url-encoded URL — decode and use it.
@@ -454,18 +452,43 @@ pub async fn proxy_forward(
 
     let upstream_headers = upstream.headers().clone();
 
-    // Read body with size cap and timeout
-    let resp_bytes = tokio::time::timeout(
-        std::time::Duration::from_secs(forward_cfg.response_body_timeout_secs),
-        upstream.bytes(),
-    )
-    .await
-    .map_err(|_| AppError::Proxy("Upstream response body timed out".into()))?
-    .map_err(|e| AppError::Proxy(format!("Failed to read upstream body: {e}")))?;
-
-    if resp_bytes.len() > forward_cfg.max_response_body_bytes {
+    let body_is_allowed = req.method() != actix_web::http::Method::HEAD
+        && upstream_status != StatusCode::NO_CONTENT
+        && upstream_status != StatusCode::NOT_MODIFIED;
+    if body_is_allowed
+        && upstream_headers
+            .get("content-length")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<usize>().ok())
+            .is_some_and(|length| length > forward_cfg.max_response_body_bytes)
+    {
         return Err(AppError::Proxy("Upstream response too large".into()));
     }
+
+    // Consume upstream chunks incrementally so the size limit also bounds
+    // memory use and oversized HTTP/2 streams can be dropped early.
+    let resp_bytes = tokio::time::timeout(
+        std::time::Duration::from_secs(forward_cfg.response_body_timeout_secs),
+        async {
+            let mut body_stream = upstream.bytes_stream();
+            let mut body = bytes::BytesMut::new();
+            while let Some(chunk) = body_stream.next().await {
+                let chunk = chunk
+                    .map_err(|e| AppError::Proxy(format!("Failed to read upstream body: {e}")))?;
+                if chunk.len()
+                    > forward_cfg
+                        .max_response_body_bytes
+                        .saturating_sub(body.len())
+                {
+                    return Err(AppError::Proxy("Upstream response too large".into()));
+                }
+                body.extend_from_slice(&chunk);
+            }
+            Ok::<_, AppError>(body.freeze())
+        },
+    )
+    .await
+    .map_err(|_| AppError::Proxy("Upstream response body timed out".into()))??;
 
     let mut response = HttpResponse::build(upstream_status);
 
