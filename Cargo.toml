@@ -114,7 +114,7 @@ async-trait = "0.1"
 # HTTP client — the TLS backend is selected by the `tls-rustls` /
 # `tls-rustls-slim` / `tls-rustls-webpki` feature flags (see [features] above). `tls-rustls` uses the
 # OS CA certs
-reqwest = { version = "0.13", default-features = false, features = ["http2", "stream", "json", "socks", "gzip", "zstd", "deflate", "query", "form", "charset"] }
+reqwest = { version = "0.13", default-features = false, features = ["http2", "stream", "json", "brotli", "gzip", "zstd", "deflate", "query", "form", "charset"] }
 # Browser TLS/JA3 impersonation — used by extractors that hit Cloudflare-protected
 # hosts (e.g. DoodStream → playmogo.com). wreq is a reqwest fork with Chrome
 # fingerprint spoofing, equivalent to Python's curl_cffi with impersonate="chrome".

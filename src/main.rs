@@ -172,10 +172,10 @@ async fn main() -> std::io::Result<()> {
         let cors = Cors::permissive();
         let metrics = app_metrics.clone();
 
-        // IMPORTANT: Specific /proxy/* sub-scopes MUST be registered before the
+        // IMPORTANT: Specific /proxy/ sub-scopes MUST be registered before the
         // generic /proxy scope.  Actix-web matches services in registration order
         // using prefix matching, so a generic /proxy scope registered first would
-        // swallow all /proxy/hls/*, /proxy/mpd/*, /proxy/telegram/* requests and
+        // swallow all /proxy/hls/, /proxy/mpd/, /proxy/telegram/ requests and
         // return 404 without reaching the more specific scopes.
 
         #[cfg(feature = "acestream")]
@@ -312,7 +312,7 @@ async fn main() -> std::io::Result<()> {
             );
         }
 
-        // ── /proxy/* sub-scopes ─────────────────────────────────────────────────
+        // ── /proxy/ sub-scopes ─────────────────────────────────────────────────
         // These MUST all be registered before the Xtream root-level catch-all
         // routes (/{username}/{password}/{stream_id}) because actix-web matches
         // in registration order and the 3-segment catch-all would otherwise
