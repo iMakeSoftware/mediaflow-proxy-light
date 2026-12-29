@@ -7,7 +7,7 @@ CONTRIBUTORS ?= $(shell git log --pretty=format:'%an' $(VERSION_OLD)..$(VERSION_
 GITHUB_RELEASE_BODY_FILE ?=
 
 # Gemini API settings
-GEMINI_MODEL ?= gemini-3.6-flash
+GEMINI_MODEL ?= gemini-3.8-flash gemini-3.5-flash-lite gemini-3.1-flash-lite
 MAX_TOKENS ?= 8000
 
 .PHONY: generate-notes prompt all
