@@ -33,11 +33,11 @@ jobs:
             target: aarch64-unknown-linux-gnu
             artifact_name: mediaflow-proxy-light
             asset_name: mediaflow-proxy-light-linux-aarch64
-          - os: macos-latest
+          - os: macos-26-intel
             target: x86_64-apple-darwin
             artifact_name: mediaflow-proxy-light
             asset_name: mediaflow-proxy-light-macos-x86_64
-          - os: macos-latest
+          - os: macos-26-intel
             target: aarch64-apple-darwin
             artifact_name: mediaflow-proxy-light
             asset_name: mediaflow-proxy-light-macos-aarch64
@@ -79,7 +79,7 @@ jobs:
   # ---------------------------------------------------------------------------
   build-ios:
     name: iOS · xcframework
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
 
