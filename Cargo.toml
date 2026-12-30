@@ -119,7 +119,6 @@ thiserror = "2"
 
 # Configuration
 config = "0.15"
-socket2 = "0.6.7"
 
 # Logging
 tracing = "0.1"

@@ -24,7 +24,7 @@ wget https://raw.githubusercontent.com/iMakeSoftware/MediaFlow-Proxy-Light/main/
 # Server
 # ===========================================================================
 [server]
-host    = ["0.0.0.0"]     # Default; use ["127.0.0.1"] for loopback only. Add "::" for IPv6.
+host    = ["0.0.0.0"]     # Default; use ["127.0.0.1"] for loopback only. Use "::" for IPv6.
 port    = 8888
 workers = 4              # Default: 4
 path    = ""            # Public reverse-proxy path prefix, e.g. "/mediaflow/prefix"
