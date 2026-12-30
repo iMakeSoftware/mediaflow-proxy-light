@@ -658,7 +658,7 @@ async fn main() -> std::io::Result<()> {
                 format!("No addresses resolved for '{}'", addr_str),
             ));
         }
-        http_server = http_server.bind(resolved_addrs.as_slice())?;
     }
+    .bind(resolved_addrs.as_slice());
     http_server.run().await
 }
