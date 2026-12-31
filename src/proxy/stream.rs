@@ -80,6 +80,7 @@ impl StreamManager {
             // Use a browser-like User-Agent so CDNs (e.g. Akamai) don't block the request.
             .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36")
             // Disable auto-decompression so we stream the raw bytes unchanged.
+            .no_zstd()
             .no_brotli()
             .no_deflate()
             .no_gzip()
@@ -114,6 +115,7 @@ impl StreamManager {
             // No client-level timeout — see create_default_client for rationale.
             .pool_idle_timeout(Duration::from_secs(config.pool_idle_timeout))
             .pool_max_idle_per_host(config.pool_max_idle_per_host)
+            .no_zstd()
             .no_brotli()
             .no_deflate()
             .no_gzip()

@@ -27,7 +27,7 @@ use dashmap::DashMap;
 use grammers_client::session::Session;
 use grammers_client::types::{LoginToken, PasswordToken};
 use grammers_client::{Client, Config, InitParams, SignInError};
-use rand::RngCore;
+use rand::Rng;
 use serde::Deserialize;
 use tracing::{info, warn};
 

@@ -2,7 +2,7 @@ use aes::Aes256;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use cbc::{Decryptor, Encryptor};
 use cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
-use rand::RngCore;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};

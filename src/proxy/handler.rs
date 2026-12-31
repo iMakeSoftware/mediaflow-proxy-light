@@ -166,9 +166,7 @@ async fn handle_proxy_request(
 
     if is_head {
         let empty_stream = Box::pin(stream::empty::<Result<Bytes, std::io::Error>>());
-        Ok(response
-            .no_chunking(content_length)
-            .body(SizedStream::new(content_length, empty_stream)))
+        Ok(response.body(SizedStream::new(content_length, empty_stream)))
     } else if let Some(stream) = stream_opt {
         // Wrap stream to count bytes served for metrics
         let metrics_clone = Arc::clone(&metrics);
@@ -182,9 +180,7 @@ async fn handle_proxy_request(
             });
         let response_stream = ResponseStream::new(counted_stream);
         if content_length > 0 {
-            Ok(response
-                .no_chunking(content_length)
-                .body(SizedStream::new(content_length, response_stream)))
+            Ok(response.body(SizedStream::new(content_length, response_stream)))
         } else {
             Ok(response.streaming(response_stream))
         }

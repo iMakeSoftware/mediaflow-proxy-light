@@ -2,6 +2,7 @@ use crate::models::http::client_builder;
 use actix_cors::Cors;
 use actix_web::middleware::Logger;
 use actix_web::{App, HttpServer, web};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::lookup_host;
 use tracing_subscriber::{fmt::format::FmtSpan, layer::SubscriberExt, util::SubscriberInitExt};
@@ -164,9 +165,39 @@ async fn main() -> std::io::Result<()> {
         })
         .collect();
 
+    if bind_addrs.is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "No bind addresses configured",
+        ));
+    }
+
     tracing::info!("Starting MediaFlow Proxy Light on {}", bind_addrs.join(","));
 
-    let mut http_server = HttpServer::new(move || {
+    let mut all_resolved_addrs: Vec<SocketAddr> = Vec::new();
+
+    for addr_str in &bind_addrs {
+        let resolved_addrs: Vec<SocketAddr> = lookup_host(addr_str)
+            .await
+            .map_err(|e| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("Invalid host or port '{}': {}", addr_str, e),
+                )
+            })?
+            .collect();
+
+        if resolved_addrs.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("No addresses resolved for '{}'", addr_str),
+            ));
+        }
+
+        all_resolved_addrs.extend(resolved_addrs);
+    }
+
+    HttpServer::new(move || {
         let config = Arc::clone(&server_config);
         let cors = Cors::permissive();
         let metrics = app_metrics.clone();
@@ -638,27 +669,8 @@ async fn main() -> std::io::Result<()> {
                 }))
             }))
     })
-    .workers(config.server.workers);
-    // Resolve and bind
-    for addr_str in &bind_addrs {
-        // Async DNS resolution
-        let resolved_addrs: Vec<std::net::SocketAddr> = lookup_host(addr_str)
-            .await
-            .map_err(|e| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    format!("Invalid host or port '{}': {}", addr_str, e),
-                )
-            })?
-            .collect();
-
-        if resolved_addrs.is_empty() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!("No addresses resolved for '{}'", addr_str),
-            ));
-        }
-    }
-    .bind(resolved_addrs.as_slice());
-    http_server.run().await
+    .workers(config.server.workers)
+    .bind(all_resolved_addrs.as_slice())?
+    .run()
+    .await
 }
