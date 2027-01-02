@@ -3,10 +3,18 @@ use actix_cors::Cors;
 use actix_web::middleware::Logger;
 use actix_web::{App, HttpServer, web};
 use socket2::{Domain, Protocol, Socket, Type};
+use std::fmt;
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
 use tokio::net::lookup_host;
-use tracing_subscriber::{fmt::format::FmtSpan, layer::SubscriberExt, util::SubscriberInitExt};
+use tracing::field::{Field, Visit};
+use tracing::{Event, Metadata, Subscriber};
+use tracing_subscriber::{
+    Layer,
+    fmt::format::FmtSpan,
+    layer::{Context, Filter, SubscriberExt},
+    util::SubscriberInitExt,
+};
 
 mod auth;
 mod cache;
@@ -56,6 +64,36 @@ use config::Config;
 use metrics::AppMetrics;
 use proxy::{handler, stream::StreamManager};
 
+pub struct DropH2PingFilter;
+
+struct PingFrameVisitor {
+    is_ping: bool,
+}
+
+impl Visit for PingFrameVisitor {
+    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
+        if field.name() == "frame" && format!("{value:?}").starts_with("Ping {") {
+            self.is_ping = true;
+        }
+    }
+}
+
+impl<S: Subscriber> Filter<S> for DropH2PingFilter {
+    fn enabled(&self, _meta: &Metadata<'_>, _cx: &Context<'_, S>) -> bool {
+        true
+    }
+
+    fn event_enabled(&self, event: &Event<'_>, _cx: &Context<'_, S>) -> bool {
+        let target = event.metadata().target();
+        if target == "h2::codec::framed_write" || target == "h2::codec::framed_read" {
+            let mut visitor = PingFrameVisitor { is_ping: false };
+            event.record(&mut visitor);
+            return !visitor.is_ping;
+        }
+        true
+    }
+}
+
 fn bind_optimized_listener(addr: SocketAddr) -> std::io::Result<TcpListener> {
     let domain = if addr.is_ipv4() {
         Domain::IPV4
@@ -92,7 +130,8 @@ async fn main() -> std::io::Result<()> {
                 .with_thread_names(false)
                 .with_file(false)
                 .with_line_number(false)
-                .with_span_events(FmtSpan::NONE),
+                .with_span_events(FmtSpan::NONE)
+                .with_filter(DropH2PingFilter),
         )
         .try_init()
         .expect("Failed to initialize logging");
