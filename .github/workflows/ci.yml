@@ -10,6 +10,7 @@ on:
 env:
   CARGO_TERM_COLOR: always
   RUST_VERSION: 1.101.0
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
 
 # Cancel in-progress runs for the same PR/branch to save CI minutes
 # when Dependabot pushes multiple commits to the same PR.
@@ -50,6 +51,19 @@ jobs:
         run: |
           cargo test --lib --bins --test auth_tests --test config_tests -- --test-threads=8
 
+      
+      - name: Delete superseded caches for this prefix
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY_PREFIX: "linux-x64-test"
+        run: |
+          gh cache list \
+            --ref "${{ github.ref }}" \
+            --limit 100 \
+            --json id,key,createdAt \
+            --jq "[.[] | select(.key | startswith(\"$KEY_PREFIX\"))] | sort_by(.createdAt) | reverse | .[1:] | .[].id" \
+            | xargs -r -n1 gh cache delete
   # ---------------------------------------------------------------------------
   # Android cross-compile smoke test (arm64 only — covers 95%+ of devices)
   # ---------------------------------------------------------------------------
@@ -90,3 +104,16 @@ jobs:
             --target aarch64-linux-android \
             --no-default-features \
             --features "hls,mpd,drm,xtream,extractors,telegram,acestream,web-ui,base64-url,tls-rustls-webpki"
+
+      - name: Delete superseded caches for this prefix
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY_PREFIX: "android-arm64"
+        run: |
+          gh cache list \
+            --ref "${{ github.ref }}" \
+            --limit 100 \
+            --json id,key,createdAt \
+            --jq "[.[] | select(.key | startswith(\"$KEY_PREFIX\"))] | sort_by(.createdAt) | reverse | .[1:] | .[].id" \
+            | xargs -r -n1 gh cache delete
