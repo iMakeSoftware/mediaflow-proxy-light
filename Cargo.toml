@@ -84,7 +84,7 @@ debug = false
 # Core dependencies
 # ---------------------------------------------------------------------------
 [dependencies]
-actix-web = "4.25"
+actix-web = { version = "4.25", default-features = false, features = ["http2", "macros", "unicode", "compat"] }
 actix-cors = "0.7"
 tokio = { version = "1.51", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
@@ -93,11 +93,12 @@ serde_json = "1"
 futures = "0.3"
 bytes = "1.11"
 async-trait = "0.1"
+socket2 = { version = "0.6.7", features = ["all"] }
 
 # HTTP client — the TLS backend is selected by the `tls-rustls` /
 # `tls-rustls-slim` / `tls-rustls-webpki` feature flags (see [features] above).
 #  `tls-rustls/tls-rustls-slim` use OS certs
-reqwest = { version = "0.13", default-features = false, features = ["http2", "stream", "json", "query", "form", "charset", "multipart"] }
+reqwest = { version = "0.13", default-features = false, features = ["http2", "stream", "json", "query", "form", "socks", "charset"] }
 # Browser TLS/JA3 impersonation — used by extractors that hit Cloudflare-protected
 # hosts (e.g. DoodStream → playmogo.com). wreq is a reqwest fork with Chrome
 # fingerprint spoofing, equivalent to Python's curl_cffi with impersonate="chrome".

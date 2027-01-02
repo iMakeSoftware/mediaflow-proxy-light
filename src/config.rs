@@ -60,6 +60,28 @@ fn default_pool_max_idle_per_host() -> usize {
 fn default_body_read_timeout() -> u64 {
     60
 }
+/// HTTP2 defaults
+fn default_http2_adaptive_window() -> bool {
+    true
+}
+fn default_http2_initial_stream_window_mb() -> u32 {
+    16
+}
+fn default_http2_initial_connection_window_mb() -> u32 {
+    32
+}
+fn default_http2_max_frame_size_kb() -> u32 {
+    2048
+}
+fn default_http2_keep_alive_interval() -> u64 {
+    15
+}
+fn default_http2_keep_alive_timeout() -> u64 {
+    10
+}
+fn default_http2_keep_alive_while_idle() -> bool {
+    true
+}
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct ProxyConfig {
@@ -118,6 +140,57 @@ pub struct ProxyConfig {
     /// Default: `60`.
     #[serde(default = "default_body_read_timeout")]
     pub body_read_timeout: u64,
+
+    /// http2 config
+    #[serde(default)]
+    pub http2: Http2Config,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+pub struct Http2Config {
+    /// Enable hyper's dynamic BDP window auto-tuning on top of initial windows.
+    ///
+    /// Default: `true`.
+    #[serde(default = "default_http2_adaptive_window")]
+    pub adaptive_window: bool,
+
+    /// Initial HTTP/2 stream receive window size in MiB.
+    ///
+    /// Default: `32` (32 MiB).
+    #[serde(default = "default_http2_initial_stream_window_mb")]
+    pub initial_stream_window_mb: u32,
+
+    /// Initial HTTP/2 connection-level receive window size in MiB.
+    ///
+    /// Default: `16` (16 MiB).
+    #[serde(default = "default_http2_initial_connection_window_mb")]
+    pub initial_connection_window_mb: u32,
+
+    /// Maximum HTTP/2 DATA frame payload size in KiB (clamped to RFC 9113 range: 16..=16383).
+    ///
+    /// Default: `2048` (2 MiB).
+    #[serde(default = "default_http2_max_frame_size_kb")]
+    pub max_frame_size_kb: u32,
+
+    /// Interval (seconds) between HTTP/2 PING frames for connection health checks.
+    /// Set to `0` to disable HTTP/2 PING keepalives.
+    ///
+    /// Default: `15`.
+    #[serde(default = "default_http2_keep_alive_interval")]
+    pub keep_alive_interval: u64,
+
+    /// Timeout (seconds) waiting for an HTTP/2 PING ACK before closing the connection.
+    /// Only used when `keep_alive_interval > 0`.
+    ///
+    /// Default: `10`.
+    #[serde(default = "default_http2_keep_alive_timeout")]
+    pub keep_alive_timeout: u64,
+
+    /// Send HTTP/2 PING keepalives even when no active streams are open on the connection.
+    ///
+    /// Default: `true`.
+    #[serde(default = "default_http2_keep_alive_while_idle")]
+    pub keep_alive_while_idle: bool,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -627,6 +700,13 @@ impl Config {
             .set_default("proxy.follow_redirects", true)?
             .set_default("proxy.all_proxy", false)?
             .set_default("proxy.transport_routes", HashMap::<String, Value>::new())?
+            .set_default("proxy.http2.adaptive_window", true)?
+            .set_default("proxy.http2.initial_stream_window_mb", 16)?
+            .set_default("proxy.http2.initial_connection_window_mb", 32)?
+            .set_default("proxy.http2.max_frame_size_kb", 2048)?
+            .set_default("proxy.http2.keep_alive_interval_secs", 15)?
+            .set_default("proxy.http2.keep_alive_timeout_secs", 10)?
+            .set_default("proxy.http2.keep_alive_while_idle", true)?
             // Auth
             .set_default("auth.api_password", "changeme")?
             // HLS

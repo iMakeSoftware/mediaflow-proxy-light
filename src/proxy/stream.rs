@@ -76,11 +76,30 @@ impl StreamManager {
             // stalled connections are detected without ever capping a live body stream.
             .pool_idle_timeout(Duration::from_secs(config.pool_idle_timeout))
             // Cap idle connections retained per upstream host.
-            .pool_max_idle_per_host(config.pool_max_idle_per_host)
+            .tcp_nodelay(true)
+    	    .pool_max_idle_per_host(config.pool_max_idle_per_host)
             // Use a browser-like User-Agent so CDNs (e.g. Akamai) don't block the request.
             .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36")
             // Disable auto-decompression so we stream the raw bytes unchanged.
-            .no_zstd()
+            .http2_adaptive_window(config.http2.adaptive_window)
+	        .http2_initial_stream_window_size(
+	            config.http2.initial_stream_window_mb.saturating_mul(1024 * 1024),
+	        )
+	        .http2_initial_connection_window_size(
+	            config.http2.initial_connection_window_mb.saturating_mul(1024 * 1024),
+	        )
+	        .http2_max_frame_size(
+	            config.max_frame_size_kb
+		            .saturating_mul(1024)
+                    .clamp(16_384, 16_777_215),
+	        )
+	        .http2_keep_alive_while_idle(config.http2.keep_alive_while_idle)
+	        .http2_keep_alive_interval(
+	            (config.http2.keep_alive_interval > 0)
+	                .then(|| Duration::from_secs(config.http2.keep_alive_interval)),
+	        )
+	        .http2_keep_alive_timeout(Duration::from_secs(config.http2.keep_alive_timeout))
+	        .no_zstd()
             .no_brotli()
             .no_deflate()
             .no_gzip()

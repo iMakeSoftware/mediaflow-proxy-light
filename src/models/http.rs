@@ -28,7 +28,7 @@ pub fn client_builder() -> ClientBuilder {
         });
     }
 
-    let builder = Client::builder().http2_adaptive_window(true);
+    let builder = Client::builder();
 
     #[cfg(feature = "tls-rustls-webpki")]
     let builder = builder.tls_certs_only(webpki_certs().iter().cloned());
