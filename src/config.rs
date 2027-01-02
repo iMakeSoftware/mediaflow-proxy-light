@@ -141,7 +141,7 @@ pub struct ProxyConfig {
     #[serde(default = "default_body_read_timeout")]
     pub body_read_timeout: u64,
 
-    /// http2 config
+    /// HTTP 2 config
     #[serde(default)]
     pub http2: Http2Config,
 }
@@ -191,6 +191,20 @@ pub struct Http2Config {
     /// Default: `true`.
     #[serde(default = "default_http2_keep_alive_while_idle")]
     pub keep_alive_while_idle: bool,
+}
+
+impl Default for Http2Config {
+    fn default() -> Self {
+        Self {
+            adaptive_window: default_http2_adaptive_window(),
+            initial_stream_window_mb: default_http2_initial_stream_window_mb(),
+            initial_connection_window_mb: default_http2_initial_connection_window_mb(),
+            max_frame_size_kb: default_http2_max_frame_size_kb(),
+            keep_alive_interval: default_http2_keep_alive_interval(),
+            keep_alive_timeout: default_http2_keep_alive_timeout(),
+            keep_alive_while_idle: default_http2_keep_alive_while_idle(),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, Clone)]

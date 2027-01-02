@@ -222,6 +222,7 @@ mod tests {
                 pool_idle_timeout: 5,
                 pool_max_idle_per_host: 5,
                 body_read_timeout: 5,
+                http2: Default::default(),
             },
             auth: AuthConfig {
                 api_password: "secret".to_string(),

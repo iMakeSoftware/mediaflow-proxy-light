@@ -5,7 +5,6 @@ use actix_web::{App, HttpServer, web};
 use socket2::{Domain, Protocol, Socket, Type};
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::net::lookup_host;
 use tracing_subscriber::{fmt::format::FmtSpan, layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -68,7 +67,7 @@ fn bind_optimized_listener(addr: SocketAddr) -> std::io::Result<TcpListener> {
         socket.set_only_v6(true)?;
     }
     socket.set_reuse_address(true)?;
-    socket.set_nodelay(true)?;
+    socket.set_tcp_nodelay(true)?;
     socket.set_nonblocking(true)?;
     socket.bind(&addr.into())?;
     socket.listen(1024)?;
@@ -693,9 +692,9 @@ async fn main() -> std::io::Result<()> {
                         }))
                     }))
             })
-            .workers(config.server.workers)
+            .workers(config.server.workers),
             |server, &addr| {
-                let listener = bind_optimized_listener(addr, 1024)?;
+                let listener = bind_optimized_listener(addr)?;
                 server.listen(listener)
             },
         )?

@@ -89,7 +89,7 @@ impl StreamManager {
 	            config.http2.initial_connection_window_mb.saturating_mul(1024 * 1024),
 	        )
 	        .http2_max_frame_size(
-	            config.max_frame_size_kb
+	            config.http2.max_frame_size_kb
 		            .saturating_mul(1024)
                     .clamp(16_384, 16_777_215),
 	        )
