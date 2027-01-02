@@ -70,6 +70,18 @@ await_holding_refcell_ref = "allow"
 empty_line_after_doc_comments = "allow"
 
 # ---------------------------------------------------------------------------
+# dev profile — prevent cache bloat
+# ---------------------------------------------------------------------------
+[profile.dev]
+debug = 0          # Eliminates ~70-80% of target/debug cache size; backtraces still work
+opt-level = 0      # Fastest compile speed for your own crate & tests
+lto = "off"        # Default; avoids Fat LTO bitcode bloat
+incremental = false # Matches CI (CARGO_INCREMENTAL=0) and avoids huge incremental/ dirs
+
+[profile.dev.package."*"]
+opt-level = 2      # Optional: compiles third-party crates (crypto, TLS, HTTP) fast so tests run at near-release speed
+
+# ---------------------------------------------------------------------------
 # Release profile — maximise performance
 # ---------------------------------------------------------------------------
 [profile.release]
